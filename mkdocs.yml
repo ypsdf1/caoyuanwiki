@@ -70,7 +70,7 @@ nav:
   - 自研插件:
       - sdf1兑换码插件: sdf1.md
       - 云背包插件: beibao.md
-      - 登录插件: sdf1_login.md
+      - 多功能综合插件: sdf1_login.md
       - 寻宝游戏插件: sdf1_game.md
       - 登陆插件配套php用户端: php.md
       - 登陆插件配套php管理端: phpadmin.md
