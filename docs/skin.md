@@ -7,6 +7,8 @@
 ### 2.进入控制台
 若您已登录，则输入`/web`拿控制台url，未登录则直接打开[https://caoyuan.ypshidifu.cn/plugin/player.php](https://caoyuan.ypshidifu.cn/plugin/player.php)
 
+>拿`token`进入享受免密登录，直接进入会提示输入账号密码。登陆账号是你的`游戏昵称`，密码是你自己在服务器注册的`密码`
+
 ### 3.选择"我的皮肤"板块进入
 ![](https://github.com/ypsdf1/issueimg/blob/main/docs/ScreenShot_2026-12-20_131247_997.png?raw=true)
 
