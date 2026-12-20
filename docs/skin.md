@@ -1,31 +1,23 @@
 # 非正版&正版玩家更新皮肤指南
 ## 作者：youpaishidifu
 
-## menu
-1.下载皮肤文件
-
-2.上传图床获取直连
-
-3.使用指令设置为该链接的皮肤
-
-4.设置为正版玩家皮肤
-
 ### 1.下载皮肤文件
-您可在各类皮肤站、第三方登陆器下载您的皮肤，这里推荐[namemc](https://namemc.com/#
-)
+您可在各类皮肤站、第三方登陆器下载您的皮肤，这里推荐[namemc](https://namemc.com/#)
 
-### 2. 上传图床获取直连
-将下载的png文件，上传下放地址：
-[https://skinsrestorer.net/upload](https://skinsrestorer.net/upload)
-![](img/skin_1.png)
+### 2.进入控制台
+若您已登录，则输入`/web`拿控制台url，未登录则直接打开[https://caoyuan.ypshidifu.cn/plugin/player.php](https://caoyuan.ypshidifu.cn/plugin/player.php)
 
-### 3. 使用指令设置为该链接的皮肤
-上传完成后，点底下的generate /skin url，生成链接后，完整复制，在游戏内粘贴即可
-![](img/skin_2.png)
+### 3.选择"我的皮肤"板块进入
+![](https://github.com/ypsdf1/issueimg/blob/main/docs/ScreenShot_2026-12-20_131247_997.png?raw=true)
 
-### 4. 设置为正版玩家皮肤
-使用指令`/skin set 玩家名`即可将链接设置为正版玩家皮肤
+点击`托管新皮肤`，上传你下载的皮肤问及爱你
 
+### 4.拿url
+托管后，点击你的皮肤`预览图`，你会看到2个地址，一个是基础url，一个是指令复制底下的指令到游戏里粘贴即可
+![](https://github.com/ypsdf1/issueimg/blob/main/docs/ScreenShot_2026-12-20_131324_109.png?raw=true)
+
+### 5.设置为正版玩家皮肤
+使用`/skin ol username`即可设置为正版玩家皮肤
 
 ---
 ## 正版玩家更新皮肤指南
