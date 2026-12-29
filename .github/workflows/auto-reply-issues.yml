@@ -51,11 +51,14 @@ jobs:
               }
             };
 
-            // 1. 判断是否来自申诉工单模板（标题前缀 或 正文特征片段，命中其一即可）
+            // 1. 判断是否来自申诉工单模板（标题前缀 或 旧/新版正文特征片段，命中其一即可）
             const isAppeal =
               issueTitle.trim().startsWith('[申诉]') ||
               issueBody.includes('## ⚖️ 被处置信息') ||
-              issueBody.includes('本工单用于对服务器处罚/账号处置提出申诉');
+              issueBody.includes('本工单用于对服务器处罚/账号处置提出申诉') ||
+              issueBody.includes('### 玩家名称 / 游戏ID') ||
+              issueBody.includes('### 处罚类型') ||
+              issueBody.includes('### 最终诉求');
             console.log(`申诉工单判定：${isAppeal}`);
 
             // 2. 添加"待处理"标签；申诉工单追加"申诉状"标签

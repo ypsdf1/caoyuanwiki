@@ -1,0 +1,100 @@
+name: 申诉工单
+description: 对服务器的处罚或账号处置（封禁、删号等）提出申诉
+title: "[申诉] "
+labels:
+  - 申诉状
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 本工单用于对服务器处罚/账号处置提出申诉（详见《草原探险服务器玩家用户协议》申诉条款）。
+        > 也可通过官方QQ群 981954292 联系管理组。
+  - type: input
+    id: player_name
+    attributes:
+      label: 玩家名称 / 游戏ID
+      description: 请填写被处置账号的游戏ID或常用玩家名称。
+      placeholder: 例如：Steve_12345
+    validations:
+      required: true
+  - type: input
+    id: contact_qq
+    attributes:
+      label: 联系方式（QQ）
+      description: 请填写可联系的QQ号码，便于管理组回复结果。
+      placeholder: 例如：123456789
+    validations:
+      required: true
+  - type: input
+    id: contact_other
+    attributes:
+      label: 其他联系方式（选填）
+      description: 如QQ无法联系，可补充微信、手机号、邮箱等。
+      placeholder: 例如：微信 12345678（选填）
+  - type: input
+    id: punished_time
+    attributes:
+      label: 被处罚时间
+      description: 填写收到处罚的大致日期或时间。
+      placeholder: 例如：2026-12-28 21:30
+    validations:
+      required: true
+  - type: dropdown
+    id: punished_type
+    attributes:
+      label: 处罚类型
+      description: 选择最接近的处罚类型。
+      options:
+        - 警告
+        - 临时封禁
+        - 永久封禁
+        - 删除账号
+        - 异常账号处置（广告引流、僵尸号等）
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: punished_notice
+    attributes:
+      label: 收到的通知 / 处罚说明
+      description: 可粘贴管理组原话、后台提示、聊天记录摘要。
+      placeholder: 例如：因使用非法外挂被永久封禁。
+    validations:
+      required: true
+  - type: textarea
+    id: appeal_reason
+    attributes:
+      label: 申诉理由 / 事情经过
+      description: 请按时间顺序如实描述事情经过，说明你认为处罚不合理的理由。
+      placeholder: 例如：我在 21:00 进服，当时并未使用外挂，可能因误判……
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 证据材料（选填）
+      description: 可填写截图、录像链接，或直接粘贴说明。
+      placeholder: 例如：截图见 issue 附件；录像链接 https://……
+  - type: input
+    id: final_request
+    attributes:
+      label: 最终诉求
+      description: 明确写出你希望运营方如何处理。
+      placeholder: 例如：申请解除封禁 / 恢复账号 / 复核并说明原因
+    validations:
+      required: true
+  - type: checkboxes
+    id: commitment
+    attributes:
+      label: 承诺
+      description: 提交前请确认以下事项。
+      options:
+        - label: 我确认以上信息真实、完整，如有虚假陈述，运营方可维持或加重原处置。
+          required: true
+  - type: markdown
+    attributes:
+      value: |
+        ## ⏳ 处理流程
+
+        - 运营方将在收到工单后 **7 个工作日内**答复处理结果。
+        - 处理期间请留意本工单的评论回复，请勿重复开单。
