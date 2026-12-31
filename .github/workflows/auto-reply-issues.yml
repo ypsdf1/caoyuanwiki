@@ -67,29 +67,44 @@ jobs:
               return;
             }
 
-            // 2. 先删再贴：清空工单上所有已有标签（开单时无标签，防御性兜底）
-            try {
-              await github.rest.issues.removeAllLabels({
-                owner: context.repo.owner,
-                repo:  context.repo.repo,
-                issue_number: issueNumber
-              });
-              console.log('已清空工单原有标签');
-            } catch (e) {
-              console.log(`清空标签失败（可忽略）：${e.message}`);
-            }
-
-            // 3. 贴"待处理"（保证工单有且仅有 1 个标签）
-            await ensureLabel('待处理', '0e8a16', '待处理的工单');
-            await github.rest.issues.addLabels({
+            // 2. 条件式贴标：先看当前工单已有标签
+            //    - appbot 建单时已带好「待处理」→ 机器人不动标签，避免重复清/贴
+            //    - 标签缺失或不符合「待处理」阶段 → 清空全部后重新只贴「待处理」
+            //  拉取实时标签（payload 快照可能滞后）
+            const preCheck = await github.rest.issues.get({
               owner: context.repo.owner,
               repo:  context.repo.repo,
-              issue_number: issueNumber,
-              labels: ['待处理']
+              issue_number: issueNumber
             });
-            console.log('已贴标：待处理');
+            const currentLabelNames = (preCheck.data.labels || []).map(l => l.name);
+            console.log(`开单时工单现有标签：[${currentLabelNames.join(',') || '(无)'}]`);
 
-            // 4. 自动回复
+            const alreadyLabeled = currentLabelNames.length === 1 && currentLabelNames[0] === '待处理';
+            if (!alreadyLabeled) {
+              console.log('标签不符合「待处理」阶段或存在多标签，执行先删再贴');
+              try {
+                await github.rest.issues.removeAllLabels({
+                  owner: context.repo.owner,
+                  repo:  context.repo.repo,
+                  issue_number: issueNumber
+                });
+                console.log('已清空工单原有标签');
+              } catch (e) {
+                console.log(`清空标签失败（可忽略）：${e.message}`);
+              }
+              await ensureLabel('待处理', '0e8a16', '待处理的工单');
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo:  context.repo.repo,
+                issue_number: issueNumber,
+                labels: ['待处理']
+              });
+              console.log('已贴标：待处理');
+            } else {
+              console.log('工单已带唯一「待处理」标签，机器人不重复清/贴');
+            }
+
+            // 3. 自动回复
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo:  context.repo.repo,
@@ -202,8 +217,23 @@ jobs:
               return;
             }
 
-            // ── 分支 2：completed（正常完结）→ 只打"已完成" ──
-            if (reason === 'completed') {
+            // ── 条件式贴标辅助函数 ──
+            // 拉实时标签，判断当前是否已带唯一目标标签
+            const checkAndApplyLabel = async (targetLabel, targetColor, targetDesc) => {
+              const preIssue = await github.rest.issues.get({
+                owner: context.repo.owner,
+                repo:  context.repo.repo,
+                issue_number: issueNumber
+              });
+              const preLabels = (preIssue.data.labels || []).map(l => l.name);
+              const alreadyCorrect = preLabels.length === 1 && preLabels[0] === targetLabel;
+
+              if (alreadyCorrect) {
+                console.log(`工单已带唯一「${targetLabel}」标签，不重复清/贴`);
+                return;
+              }
+
+              console.log(`工单标签=[${preLabels.join(',')}] 不符合「${targetLabel}」，执行先删再贴`);
               try {
                 await github.rest.issues.removeAllLabels({
                   owner: context.repo.owner,
@@ -214,14 +244,19 @@ jobs:
               } catch (e) {
                 console.log(`清空标签失败（可忽略）：${e.message}`);
               }
-              await ensureLabel(TERMINAL_LABELS['已完成'].name, TERMINAL_LABELS['已完成'].color, TERMINAL_LABELS['已完成'].description);
+              await ensureLabel(targetLabel, targetColor, targetDesc);
               await github.rest.issues.addLabels({
                 owner: context.repo.owner,
                 repo:  context.repo.repo,
                 issue_number: issueNumber,
-                labels: ['已完成']
+                labels: [targetLabel]
               });
-              console.log(`已贴标：${TERMINAL_LABELS['已完成'].name}`);
+              console.log(`已贴标：${targetLabel}`);
+            };
+
+            // ── 分支 2：completed（正常完结）→ 只打"已完成" ──
+            if (reason === 'completed') {
+              await checkAndApplyLabel('已完成', '2ea44f', '已完成处理的工单');
               return;
             }
 
@@ -253,30 +288,8 @@ jobs:
               console.log(`not_planned 语境判定：撤销信号=${withdrawSignal || hasPendingWithdraw} → 贴「${target.name}」`);
             }
 
-            try {
-              await github.rest.issues.removeAllLabels({
-                owner: context.repo.owner,
-                repo:  context.repo.repo,
-                issue_number: issueNumber
-              });
-              console.log('已清空工单原有标签');
-            } catch (e) {
-              console.log(`清空标签失败（可忽略）：${e.message}`);
-            }
-
-            if (!target) {
-              console.log('关单原因不是 completed/not_planned，仅清空标签，不贴新标签');
-              return;
-            }
-
-            await ensureLabel(target.name, target.color, target.description);
-            await github.rest.issues.addLabels({
-              owner: context.repo.owner,
-              repo:  context.repo.repo,
-              issue_number: issueNumber,
-              labels: [target.name]
-            });
-            console.log(`已贴标：${target.name}`);
+            // 条件式贴终态标签（已带唯一目标标签则不动）
+            await checkAndApplyLabel(target.name, target.color, target.description);
 
             // ── 顺带扫一遍所有卡在"待确认"的工单，15 分钟超时自动关单 ──
             await sweepPendingTimeout();
@@ -485,30 +498,36 @@ jobs:
               }
             };
 
-            // ★ 先删再贴：清空工单上所有已有标签（含"待处理""已回复"等流程标签），
-            //   再贴唯一目标标签，保证工单有且仅有 1 个标签
+            // ★ 条件式贴标：先看当前标签，只有不符合「已回复」阶段才清掉重贴
+            //   当前标签 = [已回复]（唯一）→ 不动，避免把 appbot 已带好的标签反复清/贴
+            //   其它情况（含"已回复"+"待处理"多标签）→ 清空后只贴「已回复」
             const wasPending = liveLabels.includes('待确认');
-            try {
-              await github.rest.issues.removeAllLabels({
-                owner: context.repo.owner,
-                repo:  context.repo.repo,
-                issue_number: issueNumber
-              });
-              console.log(`已清空工单原有标签：[${liveLabels.join(',')}]`);
-            } catch (e) {
-              console.log(`清空标签失败（可忽略）：${e.message}`);
-            }
+            const isAlreadyOnlyReplied = liveLabels.length === 1 && liveLabels[0] === '已回复';
 
-            // 运维/维护者回复 → 贴"已回复"
             if (isMaintainer) {
-              await ensureLabel('已回复', '1d76db', '工单已收到回复');
-              await github.rest.issues.addLabels({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: issueNumber,
-                labels: ['已回复']
-              });
-              console.log('已贴标：已回复');
+              if (isAlreadyOnlyReplied) {
+                console.log('工单已带唯一「已回复」标签，机器人不重复清/贴');
+              } else {
+                console.log(`工单标签=[${liveLabels.join(',')}] 不符合「已回复」阶段，执行先删再贴`);
+                try {
+                  await github.rest.issues.removeAllLabels({
+                    owner: context.repo.owner,
+                    repo:  context.repo.repo,
+                    issue_number: issueNumber
+                  });
+                  console.log('已清空工单原有标签');
+                } catch (e) {
+                  console.log(`清空标签失败（可忽略）：${e.message}`);
+                }
+                await ensureLabel('已回复', '1d76db', '工单已收到回复');
+                await github.rest.issues.addLabels({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                  labels: ['已回复']
+                });
+                console.log('已贴标：已回复');
+              }
             }
 
             // 若工单原处于"待确认"，收到新回复后机器人回条评论提醒暂不关单
@@ -683,9 +702,8 @@ jobs:
               }
             };
 
-            // 关单动作：先回消息 → 摘全部标签 → 贴对应终态标签 → 关单
-            // （state_reason 与标签匹配，关单任务 label-on-close 会复核：
-            //  驳回→已驳回 / 完结→已完成 / 已撤销→保留已撤销，终态标签保持一致）
+            // 关单动作：先回消息 → 条件式贴终态标签 → 关单
+            // ★ 条件式：先看当前标签，只有不符合终态目标才清掉重贴
             const doClose = async () => {
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
@@ -697,24 +715,38 @@ jobs:
                   `> 若有误会，重新打开本工单并补充说明即可，我们会继续跟进。`
                 ].join('\n')
               });
-              // ★ 摘掉全部标签（含"待确认"及其它流程标签），只保留即将贴的对应终态标签
-              try {
-                await github.rest.issues.removeAllLabels({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: issueNumber
-                });
-                console.log('已摘除工单全部标签');
-              } catch (e) {
-                if (e.status !== 404) throw e;
-              }
-              await syncLabel(finalLabel.name, finalLabel.color, finalLabel.description);
-              await github.rest.issues.addLabels({
+              // 拉取实时标签（doClose 可能被其它 job 并发修改过标签）
+              const preClose = await github.rest.issues.get({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                issue_number: issueNumber,
-                labels: [finalLabel.name]
+                issue_number: issueNumber
               });
+              const preCloseLabels = (preClose.data.labels || []).map(l => l.name);
+              const alreadyTerminal = preCloseLabels.length === 1 && preCloseLabels[0] === finalLabel.name;
+
+              if (!alreadyTerminal) {
+                console.log(`关单前标签=[${preCloseLabels.join(',')}] 不符合「${finalLabel.name}」，执行先删再贴`);
+                try {
+                  await github.rest.issues.removeAllLabels({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: issueNumber
+                  });
+                  console.log('已摘除工单全部标签');
+                } catch (e) {
+                  if (e.status !== 404) throw e;
+                }
+                await syncLabel(finalLabel.name, finalLabel.color, finalLabel.description);
+                await github.rest.issues.addLabels({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                  labels: [finalLabel.name]
+                });
+                console.log(`已贴标：${finalLabel.name}`);
+              } else {
+                console.log(`关单前已带唯一「${finalLabel.name}」标签，不重复清/贴`);
+              }
               await github.rest.issues.update({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -737,7 +769,11 @@ jobs:
                 console.log('工单仍处于待确认状态，避免重复发起二次确认');
                 return;
               }
-              // ★ 先删再贴：清空工单上所有已有标签（含"待处理""已回复"等），再贴唯一"待确认"
+              // ★ 条件式贴标：先看当前标签，只有不符合「待确认」阶段才清掉重贴
+              //   isPendingNow 已在上面判定过当前是否已带「待确认」标签
+              //   若 isPendingNow=true → 工单已带「待确认」标签（前面已 return，这里不会走到）
+              //   走到这里说明 isPendingNow=false → 标签不符合「待确认」，执行先删再贴
+              console.log(`工单标签不符合「待确认」阶段，执行先删再贴`);
               try {
                 await github.rest.issues.removeAllLabels({
                   owner: context.repo.owner,
@@ -959,17 +995,10 @@ jobs:
             const hadCancelled = issueData.data.labels.some(l => l.name === '已撤销');
             const hadLabels = (issueData.data.labels || []).map(l => l.name);
 
-            // 2. ★ 先删再贴：清空工单上所有已有标签（含终态/流程标签），保证只有"待处理"
-            try {
-              await github.rest.issues.removeAllLabels({
-                owner: context.repo.owner,
-                repo:  context.repo.repo,
-                issue_number: issueNumber
-              });
-              console.log(`已清空工单原有标签：[${hadLabels.join(',')}]`);
-            } catch (e) {
-              console.log(`清空标签失败（可忽略）：${e.message}`);
-            }
+            // 2. ★ 条件式贴标：先看当前标签
+            //    - 已带唯一「待处理」→ 不动，避免把 appbot 已带好的标签反复清/贴
+            //    - 其它情况（含终态标签残留、多标签、无标签）→ 清空后只贴「待处理」
+            const isAlreadyOnlyPending = hadLabels.length === 1 && hadLabels[0] === '待处理';
 
             // 3. 确保标签存在（不存在则创建，存在则不动）
             const ensureLabel = async (name, color, description) => {
@@ -992,15 +1021,30 @@ jobs:
               }
             };
 
-            // 4. 回到"待处理"（保证工单有且仅有 1 个标签）
-            await ensureLabel('待处理', '0e8a16', '待处理的工单');
-            await github.rest.issues.addLabels({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: issueNumber,
-              labels: ['待处理']
-            });
-            console.log('已贴标：待处理');
+            // 4. 条件式回到"待处理"
+            if (isAlreadyOnlyPending) {
+              console.log('工单已带唯一「待处理」标签，重开不重复清/贴');
+            } else {
+              console.log(`重开时标签=[${hadLabels.join(',')}] 不符合「待处理」阶段，执行先删再贴`);
+              try {
+                await github.rest.issues.removeAllLabels({
+                  owner: context.repo.owner,
+                  repo:  context.repo.repo,
+                  issue_number: issueNumber
+                });
+                console.log('已清空工单原有标签');
+              } catch (e) {
+                console.log(`清空标签失败（可忽略）：${e.message}`);
+              }
+              await ensureLabel('待处理', '0e8a16', '待处理的工单');
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                labels: ['待处理']
+              });
+              console.log('已贴标：待处理');
+            }
 
             // 5. 若此前是机器人"已撤销"关单 → 大概率误关，致歉
             if (hadCancelled) {
@@ -1306,44 +1350,55 @@ jobs:
                 });
                 console.log(`#${issue.number}：已发超时关单说明评论`);
 
-                // 摘除全部标签（404/网络错误都容忍）
-                try {
-                  await github.rest.issues.removeAllLabels({
-                    owner: context.repo.owner,
-                    repo:  context.repo.repo,
-                    issue_number: issue.number
-                  });
-                  console.log(`#${issue.number}：已摘除全部标签`);
-                } catch (e) {
-                  console.log(`#${issue.number}：摘除标签失败（忽略）：${e.message}`);
-                }
-
-                // 确保终态标签存在（仅 404 时创建，其它错误容忍）
-                try {
-                  await github.rest.issues.getLabel({
-                    owner: context.repo.owner,
-                    repo:  context.repo.repo,
-                    name: finalLabel.name
-                  });
-                } catch (e) {
-                  if (e.status === 404) {
-                    await github.rest.issues.createLabel({
-                      owner: context.repo.owner,
-                      repo:  context.repo.repo,
-                      name: finalLabel.name,
-                      color: finalLabel.color,
-                      description: finalLabel.description
-                    });
-                    console.log(`#${issue.number}：标签「${finalLabel.name}」不存在，已自动创建`);
-                  }
-                }
-                await github.rest.issues.addLabels({
+                // ★ 条件式贴标：先看实时标签，只有不符合终态目标才清掉重贴
+                const preClose = await github.rest.issues.get({
                   owner: context.repo.owner,
                   repo:  context.repo.repo,
-                  issue_number: issue.number,
-                  labels: [finalLabel.name]
+                  issue_number: issue.number
                 });
-                console.log(`#${issue.number}：已贴终态标签「${finalLabel.name}」`);
+                const preCloseLabels = (preClose.data.labels || []).map(l => l.name);
+                const alreadyTerminal = preCloseLabels.length === 1 && preCloseLabels[0] === finalLabel.name;
+
+                if (!alreadyTerminal) {
+                  console.log(`#${issue.number}：关单前标签=[${preCloseLabels.join(',')}] 不符合「${finalLabel.name}」，执行先删再贴`);
+                  try {
+                    await github.rest.issues.removeAllLabels({
+                      owner: context.repo.owner,
+                      repo:  context.repo.repo,
+                      issue_number: issue.number
+                    });
+                    console.log(`#${issue.number}：已摘除全部标签`);
+                  } catch (e) {
+                    console.log(`#${issue.number}：摘除标签失败（忽略）：${e.message}`);
+                  }
+                  try {
+                    await github.rest.issues.getLabel({
+                      owner: context.repo.owner,
+                      repo:  context.repo.repo,
+                      name: finalLabel.name
+                    });
+                  } catch (e) {
+                    if (e.status === 404) {
+                      await github.rest.issues.createLabel({
+                        owner: context.repo.owner,
+                        repo:  context.repo.repo,
+                        name: finalLabel.name,
+                        color: finalLabel.color,
+                        description: finalLabel.description
+                      });
+                      console.log(`#${issue.number}：标签「${finalLabel.name}」不存在，已自动创建`);
+                    }
+                  }
+                  await github.rest.issues.addLabels({
+                    owner: context.repo.owner,
+                    repo:  context.repo.repo,
+                    issue_number: issue.number,
+                    labels: [finalLabel.name]
+                  });
+                  console.log(`#${issue.number}：已贴终态标签「${finalLabel.name}」`);
+                } else {
+                  console.log(`#${issue.number}：关单前已带唯一「${finalLabel.name}」标签，不重复清/贴`);
+                }
 
                 await github.rest.issues.update({
                   owner: context.repo.owner,
@@ -1360,3 +1415,195 @@ jobs:
             }
 
             console.log(`超时扫描完成，共自动关单 ${remindedCount} 个工单`);
+
+  # ── 全量扫描 open 工单：每次 action 跑时把每个 open 工单都过一遍 ──
+  # 触发条件：每次 issues/issue_comment/schedule/workflow_dispatch 都跑
+  # 逻辑：
+  #   拉取所有 open 工单（最多 500 条）
+  #   申诉工单 → 完整跳过（不贴任何标签，交给运维手动）
+  #   非申诉工单 → 检查标签数量和内容：
+  #     - 0 个标签 → 补贴「待处理」
+  #     - 1 个标签且是 open 流程标签（待处理/已回复/待确认）→ 不动，已符合单标签原则
+  #     - 1 个标签但是终态标签（已完成/已驳回/已撤销）且工单仍 open → 摘掉，贴回「待处理」（异常状态修正）
+  #     - 多于 1 个标签 → 清空全部，只保留最"新"阶段的那 1 个（优先级：待确认 > 已回复 > 待处理 > 其它→待处理）
+  #   原则：保证每个非申诉 open 工单有且仅有 1 个标签；已符合单标签的工单不做任何动作
+  scan-open-issues:
+    if: github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 全量扫描 open 工单，确保单标签
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            console.log(`全量扫描触发来源：${github.event_name}`);
+
+            // ── 申诉工单跳过判定 ──
+            const isAppealIssue = (title, body) => {
+              const t = (title || '').trim();
+              const b = body || '';
+              return t.startsWith('[申诉]') ||
+                b.includes('## ⚖️ 被处置信息') ||
+                b.includes('本工单用于对服务器处罚/账号处置提出申诉') ||
+                b.includes('### 玩家名称 / 游戏ID') ||
+                b.includes('### 处罚类型') ||
+                b.includes('### 最终诉求');
+            };
+
+            // ── 标签优先级（用于多标签时决定保留哪个）──
+            // 数字越小越"新"，保留优先级最高的 1 个
+            const LABEL_PRIORITY = {
+              '待确认': 0,
+              '已回复': 1,
+              '待处理': 2
+            };
+
+            // ── 拉取所有 open 工单（最多 5 页/500 条）──
+            const allOpen = [];
+            let page = 1;
+            const maxPages = 5;
+            while (page <= maxPages) {
+              let res;
+              try {
+                res = await github.rest.issues.listForRepo({
+                  owner: context.repo.owner,
+                  repo:  context.repo.repo,
+                  state: 'open',
+                  per_page: 100,
+                  page
+                });
+              } catch (e) {
+                console.log(`拉取第 ${page} 页失败（终止翻页）：${e.message}`);
+                break;
+              }
+              allOpen.push(...res.data.filter(i => !i.pull_request));
+              if (res.data.length < 100) break;
+              page++;
+            }
+            console.log(`已拉取 ${allOpen.length} 个 open 工单（${page} 页）`);
+
+            // ── 确保标签存在 ──
+            const ensureLabel = async (name, color, description) => {
+              try {
+                await github.rest.issues.getLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  name
+                });
+              } catch (e) {
+                if (e.status !== 404) throw e;
+                await github.rest.issues.createLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  name, color, description
+                });
+                console.log(`标签「${name}」不存在，已自动创建`);
+              }
+            };
+
+            const TERMINAL_SET = new Set(['已完成', '已驳回', '已撤销']);
+            const OPEN_FLOW_SET = new Set(['待处理', '已回复', '待确认']);
+
+            let fixedCount = 0;
+            let skippedCount = 0;
+
+            for (const issue of allOpen) {
+              // ★ 申诉工单完整跳过：不贴任何标签，交给运维手动
+              if (isAppealIssue(issue.title, issue.body)) {
+                console.log(`#${issue.number}：申诉工单，跳过`);
+                skippedCount++;
+                continue;
+              }
+
+              const labels = (issue.labels || []).map(l => typeof l === 'string' ? l : l.name);
+              const labelSet = new Set(labels);
+
+              // ── 情况 1：0 个标签 → 补贴「待处理」──
+              if (labels.length === 0) {
+                console.log(`#${issue.number}：无标签，补贴「待处理」`);
+                await ensureLabel('待处理', '0e8a16', '待处理的工单');
+                await github.rest.issues.addLabels({
+                  owner: context.repo.owner,
+                  repo:  context.repo.repo,
+                  issue_number: issue.number,
+                  labels: ['待处理']
+                });
+                fixedCount++;
+                continue;
+              }
+
+              // ── 情况 2：1 个标签且是 open 流程标签 → 不动 ──
+              if (labels.length === 1 && OPEN_FLOW_SET.has(labels[0])) {
+                console.log(`#${issue.number}：已带唯一「${labels[0]}」标签，符合单标签原则，跳过`);
+                skippedCount++;
+                continue;
+              }
+
+              // ── 情况 3：1 个标签但是终态标签 → 异常（open 工单带终态标），摘掉贴回「待处理」──
+              if (labels.length === 1 && TERMINAL_SET.has(labels[0])) {
+                console.log(`#${issue.number}：open 工单带终态标签「${labels[0]}」，异常修正为「待处理」`);
+                try {
+                  await github.rest.issues.removeAllLabels({
+                    owner: context.repo.owner,
+                    repo:  context.repo.repo,
+                    issue_number: issue.number
+                  });
+                } catch (e) {
+                  console.log(`#${issue.number}：清空标签失败（忽略）：${e.message}`);
+                }
+                await ensureLabel('待处理', '0e8a16', '待处理的工单');
+                await github.rest.issues.addLabels({
+                  owner: context.repo.owner,
+                  repo:  context.repo.repo,
+                  issue_number: issue.number,
+                  labels: ['待处理']
+                });
+                fixedCount++;
+                continue;
+              }
+
+              // ── 情况 4：多于 1 个标签 → 保留优先级最高的 1 个，摘掉其余 ──
+              if (labels.length > 1) {
+                // 找出保留目标：优先级最高的 open 流程标签；若全是非流程标签则保留「待处理」
+                let keepLabel = null;
+                for (const l of labels) {
+                  if (OPEN_FLOW_SET.has(l) && (keepLabel === null || LABEL_PRIORITY[l] < LABEL_PRIORITY[keepLabel])) {
+                    keepLabel = l;
+                  }
+                }
+                if (keepLabel === null) keepLabel = '待处理';
+
+                console.log(`#${issue.number}：多标签 [${labels.join(',')}] → 保留「${keepLabel}」，摘除其余`);
+                for (const l of labels) {
+                  if (l === keepLabel) continue;
+                  try {
+                    await github.rest.issues.removeLabel({
+                      owner: context.repo.owner,
+                      repo:  context.repo.repo,
+                      issue_number: issue.number,
+                      name: l
+                    });
+                    console.log(`#${issue.number}：已摘除「${l}」`);
+                  } catch (e) {
+                    if (e.status !== 404) console.log(`#${issue.number}：摘除「${l}」失败（忽略）：${e.message}`);
+                  }
+                }
+                // 若保留目标标签实际已不在（被其它 job 并发摘掉），补贴
+                if (!labelSet.has(keepLabel)) {
+                  await ensureLabel(keepLabel,
+                    keepLabel === '待处理' ? '0e8a16' : keepLabel === '已回复' ? '1d76db' : 'f9d024',
+                    keepLabel === '待处理' ? '待处理的工单' : keepLabel === '已回复' ? '工单已收到回复' : '等待作者二次确认关单'
+                  );
+                  await github.rest.issues.addLabels({
+                    owner: context.repo.owner,
+                    repo:  context.repo.repo,
+                    issue_number: issue.number,
+                    labels: [keepLabel]
+                  });
+                }
+                fixedCount++;
+                continue;
+              }
+            }
+
+            console.log(`全量扫描完成：修正 ${fixedCount} 个，跳过 ${skippedCount} 个`);
