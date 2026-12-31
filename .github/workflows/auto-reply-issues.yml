@@ -61,23 +61,35 @@ jobs:
               issueBody.includes('### 最终诉求');
             console.log(`申诉工单判定：${isAppeal}`);
 
-            // 2. 添加"待处理"标签；申诉工单追加"申诉状"标签
-            await ensureLabel('待处理', '0e8a16', '待处理的工单');
-            const labelsToAdd = ['待处理'];
+            // ★ 申诉工单完整跳过：不贴任何标签、不发自动回复，全部交给运维手动处理
             if (isAppeal) {
-              await ensureLabel('申诉状', 'd93f0b', '由申诉工单模板提交的申诉');
-              labelsToAdd.push('申诉状');
+              console.log('申诉工单，跳过机器人贴标与自动回复');
+              return;
             }
 
+            // 2. 先删再贴：清空工单上所有已有标签（开单时无标签，防御性兜底）
+            try {
+              await github.rest.issues.removeAllLabels({
+                owner: context.repo.owner,
+                repo:  context.repo.repo,
+                issue_number: issueNumber
+              });
+              console.log('已清空工单原有标签');
+            } catch (e) {
+              console.log(`清空标签失败（可忽略）：${e.message}`);
+            }
+
+            // 3. 贴"待处理"（保证工单有且仅有 1 个标签）
+            await ensureLabel('待处理', '0e8a16', '待处理的工单');
             await github.rest.issues.addLabels({
               owner: context.repo.owner,
               repo:  context.repo.repo,
               issue_number: issueNumber,
-              labels: labelsToAdd
+              labels: ['待处理']
             });
-            console.log(`标签添加完成：${labelsToAdd.join('、')}`);
+            console.log('已贴标：待处理');
 
-            // 3. 自动回复
+            // 4. 自动回复
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo:  context.repo.repo,
@@ -104,7 +116,22 @@ jobs:
           script: |
             const issueNumber = context.payload.issue.number;
             const reason = context.payload.issue.state_reason || '';
+            const issueTitle = context.payload.issue.title || '';
+            const issueBody  = context.payload.issue.body || '';
             console.log(`Issue #${issueNumber} 关单，state_reason=${reason || '(无)'}`);
+
+            // ★ 申诉工单完整跳过：不贴任何终态标签，全部交给运维手动
+            const isAppeal =
+              issueTitle.trim().startsWith('[申诉]') ||
+              issueBody.includes('## ⚖️ 被处置信息') ||
+              issueBody.includes('本工单用于对服务器处罚/账号处置提出申诉') ||
+              issueBody.includes('### 玩家名称 / 游戏ID') ||
+              issueBody.includes('### 处罚类型') ||
+              issueBody.includes('### 最终诉求');
+            if (isAppeal) {
+              console.log('申诉工单关单，跳过机器人贴标，交由运维手动');
+              return;
+            }
 
             // 终态标签定义（颜色/描述统一，避免旧标签颜色不一致）
             const TERMINAL_LABELS = {
@@ -404,6 +431,21 @@ jobs:
               return;
             }
 
+            // ★ 申诉工单完整跳过：机器人不碰申诉工单的任何标签，全部交给运维手动
+            const issueTitle = context.payload.issue.title || '';
+            const issueBody  = context.payload.issue.body || '';
+            const isAppeal =
+              issueTitle.trim().startsWith('[申诉]') ||
+              issueBody.includes('## ⚖️ 被处置信息') ||
+              issueBody.includes('本工单用于对服务器处罚/账号处置提出申诉') ||
+              issueBody.includes('### 玩家名称 / 游戏ID') ||
+              issueBody.includes('### 处罚类型') ||
+              issueBody.includes('### 最终诉求');
+            if (isAppeal) {
+              console.log('申诉工单，跳过机器人贴标，交由运维手动');
+              return;
+            }
+
             // 拉取工单最新状态（payload 快照可能滞后，摘标前以实时为准）
             const preCheckIssue = await github.rest.issues.get({
               owner: context.repo.owner,
@@ -443,42 +485,48 @@ jobs:
               }
             };
 
-            // 任何用户（不看身份）的回复：贴"已回复"；
-            // 若工单正卡在"待确认"，同步摘除（工单不再永久停留待确认，交由人工/运维接管）
-            await ensureLabel('已回复', '1d76db', '工单已收到回复');
-            await github.rest.issues.addLabels({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: issueNumber,
-              labels: ['已回复']
-            });
-            console.log('已贴标：已回复');
-            if (preCheckIssue.data.labels.some(l => l.name === '待确认')) {
-              try {
-                await github.rest.issues.removeLabel({
-                  owner: context.repo.owner,
-                  repo:  context.repo.repo,
-                  issue_number: issueNumber,
-                  name: '待确认'
-                });
-                console.log('工单原处于待确认状态，收到新回复后已摘除"待确认"');
-                // ★ 机器人回评论：告知谁提了新反馈，本工单暂不关单，继续处理
-                await github.rest.issues.createComment({
-                  owner: context.repo.owner,
-                  repo:  context.repo.repo,
-                  issue_number: issueNumber,
-                  body: [
-                    `📢 检测到 @${commenter} 提了新的反馈，本工单**暂不关单**，继续处理中。`,
-                    ``,
-                    `其他人可以继续在工单下面留言反馈，补充问题或说明。`,
-                    ``,
-                    `> ⏳ 工单将保持开启状态，若需关闭请等运维处理完毕。`
-                  ].join('\n')
-                });
-                console.log('已发"暂不关单"提醒评论');
-              } catch (e) {
-                if (e.status !== 404) throw e;
-              }
+            // ★ 先删再贴：清空工单上所有已有标签（含"待处理""已回复"等流程标签），
+            //   再贴唯一目标标签，保证工单有且仅有 1 个标签
+            const wasPending = liveLabels.includes('待确认');
+            try {
+              await github.rest.issues.removeAllLabels({
+                owner: context.repo.owner,
+                repo:  context.repo.repo,
+                issue_number: issueNumber
+              });
+              console.log(`已清空工单原有标签：[${liveLabels.join(',')}]`);
+            } catch (e) {
+              console.log(`清空标签失败（可忽略）：${e.message}`);
+            }
+
+            // 运维/维护者回复 → 贴"已回复"
+            if (isMaintainer) {
+              await ensureLabel('已回复', '1d76db', '工单已收到回复');
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                labels: ['已回复']
+              });
+              console.log('已贴标：已回复');
+            }
+
+            // 若工单原处于"待确认"，收到新回复后机器人回条评论提醒暂不关单
+            if (wasPending) {
+              // ★ 机器人回评论：告知谁提了新反馈，本工单暂不关单，继续处理
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo:  context.repo.repo,
+                issue_number: issueNumber,
+                body: [
+                  `📢 检测到 @${commenter} 提了新的反馈，本工单**暂不关单**，继续处理中。`,
+                  ``,
+                  `其他人可以继续在工单下面留言反馈，补充问题或说明。`,
+                  ``,
+                  `> ⏳ 工单将保持开启状态，若需关闭请等运维处理完毕。`
+                ].join('\n')
+              });
+              console.log('已发"暂不关单"提醒评论');
             }
 
             // 作者本人回复命中"已解决/撤销"类关键词 → 机器人回条评论 → 贴"已撤销" → 关单
@@ -689,6 +737,17 @@ jobs:
                 console.log('工单仍处于待确认状态，避免重复发起二次确认');
                 return;
               }
+              // ★ 先删再贴：清空工单上所有已有标签（含"待处理""已回复"等），再贴唯一"待确认"
+              try {
+                await github.rest.issues.removeAllLabels({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber
+                });
+                console.log('已清空工单原有标签，准备贴"待确认"');
+              } catch (e) {
+                if (e.status !== 404) throw e;
+              }
               await ensureLabel('待确认', 'f9d024', '等待作者二次确认关单');
               await github.rest.issues.addLabels({
                 owner: context.repo.owner,
@@ -752,6 +811,20 @@ jobs:
               }
               let closedCount = 0;
               for (const issue of allPending) {
+                // ★ 申诉工单完整跳过：机器人不碰申诉工单，全部交给运维手动
+                const aTitle = (issue.title || '').trim();
+                const aBody  = issue.body || '';
+                if (
+                  aTitle.startsWith('[申诉]') ||
+                  aBody.includes('## ⚖️ 被处置信息') ||
+                  aBody.includes('本工单用于对服务器处罚/账号处置提出申诉') ||
+                  aBody.includes('### 玩家名称 / 游戏ID') ||
+                  aBody.includes('### 处罚类型') ||
+                  aBody.includes('### 最终诉求')
+                ) {
+                  console.log(`[sweep] #${issue.number}：申诉工单，跳过`);
+                  continue;
+                }
                 const live = await github.rest.issues.get({
                   owner: context.repo.owner,
                   repo:  context.repo.repo,
@@ -860,7 +933,22 @@ jobs:
           script: |
             const issueNumber = context.payload.issue.number;
             const issueAuthor = context.payload.issue.user.login;
+            const issueTitle  = context.payload.issue.title || '';
+            const issueBody   = context.payload.issue.body || '';
             console.log(`Issue #${issueNumber} 被重新打开`);
+
+            // ★ 申诉工单完整跳过：不贴任何标签，全部交给运维手动
+            const isAppeal =
+              issueTitle.trim().startsWith('[申诉]') ||
+              issueBody.includes('## ⚖️ 被处置信息') ||
+              issueBody.includes('本工单用于对服务器处罚/账号处置提出申诉') ||
+              issueBody.includes('### 玩家名称 / 游戏ID') ||
+              issueBody.includes('### 处罚类型') ||
+              issueBody.includes('### 最终诉求');
+            if (isAppeal) {
+              console.log('申诉工单重开，跳过机器人贴标，交由运维手动');
+              return;
+            }
 
             // 1. 拉取当前标签，判断此前是否为机器人"已撤销"关单（误关信号）
             const issueData = await github.rest.issues.get({
@@ -869,20 +957,18 @@ jobs:
               issue_number: issueNumber
             });
             const hadCancelled = issueData.data.labels.some(l => l.name === '已撤销');
+            const hadLabels = (issueData.data.labels || []).map(l => l.name);
 
-            // 2. 摘除终态标签 + 已撤销/待确认（存在才摘）
-            for (const name of ['已驳回', '已完成', '已撤销', '待确认']) {
-              try {
-                await github.rest.issues.removeLabel({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: issueNumber,
-                  name
-                });
-                console.log(`已摘除标签：${name}`);
-              } catch (e) {
-                if (e.status !== 404) throw e;
-              }
+            // 2. ★ 先删再贴：清空工单上所有已有标签（含终态/流程标签），保证只有"待处理"
+            try {
+              await github.rest.issues.removeAllLabels({
+                owner: context.repo.owner,
+                repo:  context.repo.repo,
+                issue_number: issueNumber
+              });
+              console.log(`已清空工单原有标签：[${hadLabels.join(',')}]`);
+            } catch (e) {
+              console.log(`清空标签失败（可忽略）：${e.message}`);
             }
 
             // 3. 确保标签存在（不存在则创建，存在则不动）
@@ -906,7 +992,7 @@ jobs:
               }
             };
 
-            // 4. 回到"待处理"
+            // 4. 回到"待处理"（保证工单有且仅有 1 个标签）
             await ensureLabel('待处理', '0e8a16', '待处理的工单');
             await github.rest.issues.addLabels({
               owner: context.repo.owner,
@@ -980,9 +1066,27 @@ jobs:
             }
             console.log(`已拉取 ${allClosed.length} 条已关闭工单（${page} 页）`);
 
+            // ── 申诉工单跳过判定（申诉工单全部交给运维手动，机器人不碰）──
+            const isAppealIssue = (title, body) => {
+              const t = (title || '').trim();
+              const b = body || '';
+              return t.startsWith('[申诉]') ||
+                b.includes('## ⚖️ 被处置信息') ||
+                b.includes('本工单用于对服务器处罚/账号处置提出申诉') ||
+                b.includes('### 玩家名称 / 游戏ID') ||
+                b.includes('### 处罚类型') ||
+                b.includes('### 最终诉求');
+            };
+
             // ── 逐个检查并清理 ─────────────────────────────────────────
             let cleanedCount = 0;
             for (const issue of allClosed) {
+              // ★ 申诉工单完整跳过：不摘除标签、不补贴终态，全部交给运维手动
+              if (isAppealIssue(issue.title, issue.body)) {
+                console.log(`#${issue.number}：申诉工单，跳过清理`);
+                continue;
+              }
+
               const labels = (issue.labels || []).map(l => typeof l === 'string' ? l : l.name);
               if (labels.length === 0) continue;
 
@@ -1102,9 +1206,26 @@ jobs:
             }
             console.log(`已拉取 ${allPending.length} 个带"待确认"标签的 open 工单（${page} 页）`);
 
+            // ── 申诉工单跳过判定（申诉工单全部交给运维手动，机器人不碰）──
+            const isAppealIssue = (title, body) => {
+              const t = (title || '').trim();
+              const b = body || '';
+              return t.startsWith('[申诉]') ||
+                b.includes('## ⚖️ 被处置信息') ||
+                b.includes('本工单用于对服务器处罚/账号处置提出申诉') ||
+                b.includes('### 玩家名称 / 游戏ID') ||
+                b.includes('### 处罚类型') ||
+                b.includes('### 最终诉求');
+            };
+
             // ── 逐个检查超时 ─────────────────────────────────────────
             let remindedCount = 0;
             for (const issue of allPending) {
+              // ★ 申诉工单完整跳过：机器人不碰申诉工单，全部交给运维手动
+              if (isAppealIssue(issue.title, issue.body)) {
+                console.log(`#${issue.number}：申诉工单，跳过超时扫描`);
+                continue;
+              }
               // 实时复核：标签可能被其它 job 在并发中摘掉
               const live = await github.rest.issues.get({
                 owner: context.repo.owner,
