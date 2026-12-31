@@ -4,7 +4,8 @@
 > 适用服务端：**Paper 26.x / Minecraft 1.21+**<br>
 > 编译环境：**JDK 25**（Maven `release=25`）<br>
 > 版本号语义: **稳定正式版：x.x**，**开发测试版：x.xx**。<br>
-> 比如说：**3.0 / 3.1 / 3.3：正式稳定版**，**3.11 / 3.01：开发测试版**
+> 比如说：**3.0 / 3.1 / 3.3：正式稳定版**，**3.11 / 3.01：开发测试版**<br>
+> 当前**兼容和适配**：26.x~1.21.x
 
 ## 开源协议
 
@@ -458,7 +459,7 @@ http-port=8080
 
 自定义雪球/物品菜单。使用类 JSON 格式，支持 `//`、`#`、`/* */`、`<!--- --->` 注释。
 
-```json
+```text
 {
   标题:"主城传送"
   ,  
@@ -1037,8 +1038,8 @@ http-port=8080
 2. 将自定义物品与雪球交换。
 3. 系统会重新发放菜单，此时图标就是你自定义的物品。
 
-![](img/menu1.png)
-![](img/menu2.png)
+![自定义菜单 - 我的信息图标](img/menu1.png)
+![自定义菜单 - 我的信息界面](img/menu2.png)
 
 菜单内容由 `菜单.txt` 控制，支持多级菜单、格子位置、权限类型。修改后执行 `/sdf1_login menu reload`。
 
@@ -1050,8 +1051,8 @@ http-port=8080
 - 击杀通报逻辑：3 杀、5 杀、5 杀以上每杀一次播报；触发连杀的玩家被终结也会有全服通报。
 - 支持独立竞技场世界与练习测试场（`/pvp join`、`/pvp leave`、观赛模式）。
 
-![](img/pvp1.png)
-![](img/pvp3.png)
+![击杀总榜](img/pvp1.png)
+![连杀提示](img/pvp3.png)
 
 ---
 
@@ -1065,10 +1066,10 @@ http-port=8080
 - 退款订单自动贴标，防止「白嫖」。
 - 管理员可查看玩家消费记录。
 
-![](img/shop4.png)
-![](img/shop7.png)
-![](img/shop6.png)
-![](img/shop5.png)
+![购买记录](img/shop4.png)
+![商店小票](img/shop7.png)
+![订单管理](img/shop6.png)
+![管理员订单面板](img/shop5.png)
 
 ### 10.2 打印流水
 
@@ -1105,77 +1106,77 @@ A：停服后删除 `plugins/Sdf1_login/` 与 `plugins/Sdf1_login.jar`。如需�
 
 ## 12. 运行截图
 
-主界面
+登录面板
 
-![](img/login.png)
+![登录面板](img/login.png)
 
 邀请数据
 
-![](img/login2.png)
+![邀请数据](img/login2.png)
 
 积分商店
 
-![](img/login3.png)
+![积分商店](img/login3.png)
 
 任务中心
 
-![](img/login4.png)
+![任务中心](img/login4.png)
 
 垃圾箱
 
-![](img/login5.png)
+![垃圾箱](img/login5.png)
 
 管理员面板
 
-![](img/login6.png)
+![管理员面板](img/login6.png)
 
 管理面板 - 用户管理
 
-![](img/login7.png)
+![管理面板 - 用户管理](img/login7.png)
 
 工单中心
 
-![](img/login8.png)
+![工单中心](img/login8.png)
 
 工单管理
 
-![](img/login9.png)
+![工单管理](img/login9.png)
 
 我的工单
 
-![](img/login10.png)
+![我的工单](img/login10.png)
 
 提交工单
 
-![](img/login11.png)
+![提交工单](img/login11.png)
 
 服务商列表
 
-![](img/login12.png)
+![服务商列表](img/login12.png)
 
 服务商抢单大厅
 
-![](img/login13.png)
+![服务商抢单大厅](img/login13.png)
 
-服务商 - 接单界面
+服务商 - 工单详情
 
-![](img/login14.png)
+![服务商 - 工单详情](img/login14.png)
 
 管理员 - 工单详情
 
-![](img/login15.png)
+![管理员 - 工单详情](img/login15.png)
 
-商城主界面
+商城 - 食物补给
 
-![](img/shop1.png)
+![商城 - 食物补给](img/shop1.png)
 
 商城购物车
 
-![](img/cart1.png)
+![商城购物车](img/cart1.png)
 
 商城退单
 
-![](img/shop2.png)
+![商城退单](img/shop2.png)
 
 ---
 
