@@ -19,6 +19,16 @@
 # 特别说明：本插件仅有简中语言版本，如需除简中以外的任何版本，请下载插件源码，自行修改！
 
 ---
+## 引用的第三方模块和前置插件
+| 名字 | 类型 | 可选/必选 | 作用 | 来源 | 作者 | 协议 |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Sdf1.jar | 前置插件 | 可选 | 兑换码必备  | [https://github.com/ypsdf1/sdf1_plugn](https://github.com/ypsdf1/sdf1_plugn) | 本人 | GPL-3.0 |
+| CY_beibao.jar | 前置插件 | 可选 | 积分可换云背包  | [https://github.com/ypsdf1/CY_beibao](https://github.com/ypsdf1/CY_beibao) | 本人 | GPL-3.0 | 
+| EdgeFixerRules.java | 配置文件自愈模块 | 已实装 | 自动修复json的格式、缩进以及内联json的格式和缩进 | [https://git.ypshidifu.cn/youpaishidifu/ideplugin](https://git.ypshidifu.cn/youpaishidifu/ideplugin) | 本人 | 与本项目同协议(AGPL-3.0) |
+
+> ⚠ 部署者必看
+> 
+> 如果你把本项目和本人所开发的前置插件/模块独立使用时，务必遵守GPL和AGPL的有关协议，作为网络服务对外提供时，必须向使用者提供你的源代码(不管是否修改)，二开时，务必遵守GPL/AGPL的相关规定，把代码开源出来，以GPL或AGPL的相同协议开源。传递`接力棒`精神
 
 ## 0. 项目定位
 
