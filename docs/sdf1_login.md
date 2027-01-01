@@ -1,5 +1,8 @@
 # Sdf1系列多功能综合插件使用说明
 
+[![Available for Bukkit](img/badge-bukkit.svg)](https://bukkit.org)
+[![Available for Paper](img/badge-paper.svg)](https://papermc.io)
+
 > 当前版本：**3.3**（`plugin.yml`）<br>
 > 适用服务端：**Paper 26.x / Minecraft 1.21+**<br>
 > 编译环境：**JDK 25**（Maven `release=25`）<br>
